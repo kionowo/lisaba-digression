@@ -25,13 +25,22 @@ value in the code, and every example output was produced by running it.
 | `previous_domain` | `str` or `None` | The `previous_domain` you passed |
 | `method_used` | `str` | `fast_path`, `slow_path` or `hybrid` — for `fast_then_slow`, whichever answered |
 | `is_followup` | `bool` | The message is a follow-up question (only from `detect_with_context()`) |
+| `followup_overrode_level` | `str` or `None` | The level the strategy gave before a follow-up turned it into `continuation` (`minor_shift`, `major_shift`, `complete_change`); `None` otherwise |
 | `avg_similarity` | `float` or `None` | Keyword overlap with recent messages, set when drift was found |
 
 ## `FastPathDetector`
 
 ```python
-FastPathDetector(cache_size=1000, cache_ttl_seconds=3600)
+FastPathDetector(
+    cache_size=1000,
+    cache_ttl_seconds=3600,
+    max_message_bytes=None,      # see Input limits; None means the default
+    max_history_messages=None,
+    max_history_bytes=None,
+)
 ```
+
+`limits` is the input limits in force, as a dict.
 
 ### `load_keywords(categories)`
 
@@ -85,8 +94,14 @@ DigressionDetector(
     llm=None,                    # callable(prompt: str) -> str
     llm_timeout_seconds=None,    # per attempt; None means 30
     max_retries=3,               # attempts in total
+    max_message_bytes=None,      # input limits, as FastPathDetector; not with fast_path=
+    max_history_messages=None,
+    max_history_bytes=None,
 )
 ```
+
+A `fast_path` brings its own input limits, and the drift check reads under the
+same ones; passing input limits as well raises `ValueError`.
 
 | Method | Does |
 |---|---|
@@ -108,13 +123,16 @@ strategy uses keywords and none were loaded. `slow_only` needs none.
 
 ### `detect_with_context()`: follow-ups and drift
 
-After the strategy's verdict, when it is `continuation` and `context` has at
-least two messages:
+After the strategy's verdict, when `context` has at least one message:
 
-1. a follow-up question sets `is_followup` and keeps `continuation`;
-2. otherwise, if the message shares too few keywords with the last messages
-   (a `TopicDriftDetector` with its defaults), the level becomes `topic_drift`
-   with confidence 0.8 and `avg_similarity` set.
+1. a follow-up question sets `is_followup`. If the verdict was not
+   `continuation`, it becomes `continuation` with confidence 0.8, and
+   `followup_overrode_level` keeps the verdict it replaced;
+2. otherwise, when the verdict is `continuation` and `context` has at least
+   two messages: if the message shares too few keywords with the last five
+   (a `TopicDriftDetector` with its defaults, under the detector's input
+   limits), the level becomes `topic_drift` with confidence 0.8 and
+   `avg_similarity` set.
 
 ### The slow path without a model
 
@@ -183,8 +201,12 @@ TopicDriftDetector(
     max_history_window=5,       # how many recent messages to compare with
     min_keyword_count=2,        # fewer keywords than this: no comparison
     min_query_words=3,          # shorter earlier messages are skipped
+    max_message_bytes=None,     # input limits; the history count is max_history_window
+    max_history_bytes=None,
 )
 ```
+
+`limits` is the input limits in force, as a dict.
 
 | Method | Returns |
 |---|---|
@@ -194,11 +216,25 @@ TopicDriftDetector(
 The overlap is the Jaccard similarity of the two keyword sets. A follow-up
 question is never drift.
 
+## Input limits
+
+How much of a request the keyword and drift detectors read, so that one huge
+message or a long session cannot stall the others. They are separate from the
+prompt limits of the LLM provider.
+
+| Setting | Default | What it bounds |
+|---|---|---|
+| `max_message_bytes` | 10 000 | The message; longer ones are cut on a character boundary |
+| `max_history_messages` | 50 (5 for `TopicDriftDetector`) | The history entries considered, newest first |
+| `max_history_bytes` | 20 000 | Their total size; the first entry, newest first, that does not fit ends the history |
+
+Each must be at least 1, or the constructor raises `ValueError`.
+
 ## Errors
 
 | Python | Raised when |
 |---|---|
-| `ValueError` | A setting cannot work: a threshold outside 0 to 1 (NaN and infinity included), a bad weight, `max_history_window=0`, `llm_timeout_seconds` not above 0, `max_retries=0` |
+| `ValueError` | A setting cannot work: a threshold outside 0 to 1 (NaN and infinity included), a bad weight, `max_history_window=0`, an input limit of 0, input limits together with `fast_path`, `llm_timeout_seconds` not above 0, `max_retries=0` |
 | `TypeError` | `llm` is not callable |
 | `RuntimeError` | A keyword strategy is used before `load_keywords()` |
 | `DigressionError` | Base of the two below; itself a `RuntimeError` |
@@ -220,7 +256,10 @@ Crate `lisaba-digression-core`.
 
 | Item | Note |
 |---|---|
-| `FastPathDetector::new(cache_size, ttl_seconds)` | |
+| `FastPathDetector::new(cache_size, ttl_seconds)` | Default input limits |
+| `FastPathDetector::with_limits(cache_size, ttl_seconds, InputLimits)` | Returns `Result` |
+| `InputLimits { max_message_bytes, max_history_messages, max_history_bytes }` | `InputLimits::default()`: 10 000, 50, 20 000 |
+| `truncate_on_char_boundary(s, max_bytes)` | The longest prefix within `max_bytes` that is valid UTF-8 |
 | `SlowPathDetector::new(cache_size, ttl_seconds, max_retries)` | Heuristic only |
 | `SlowPathDetector::with_llm_service(service, cache_size, ttl_seconds, max_retries)` | Default limits and timeout |
 | `SlowPathDetector::with_settings(service, cache_size, ttl_seconds, max_retries, RateLimitConfig, PromptLimits, timeout)` | Returns `Result` |
@@ -228,7 +267,8 @@ Crate `lisaba-digression-core`.
 | `DigressionDetector::with_llm_service(fast, service, strategy, threshold)` | Returns `Result`; cache 1 000, TTL 3 600 s, 3 attempts |
 | `DigressionDetector::with_llm_settings(..., RateLimitConfig, PromptLimits, timeout)` | Returns `Result` |
 | `DomainCategory::new(name, keywords, weight)` | Returns `Result` |
-| `TopicDriftDetector::new()` / `with_config(...)` | `with_config` returns `Result` |
+| `TopicDriftDetector::new()` / `with_config(...)` / `with_limits(...)` | `with_config` and `with_limits` return `Result` |
+| `DigressionDetector::with_topic_drift(TopicDriftDetector)` | Replaces the drift check's detector |
 | `DEFAULT_LLM_TIMEOUT` | 30 s |
 | `RateLimitConfig { permits: 10, refill_per_second: 2.0 }` | Defaults; `permits` ≥ 1, refill finite and ≥ 0 |
 | `PromptLimits::default()` | 24 000-byte prompt, 10 000-byte message, 2 000 bytes per history message, 50 history messages |

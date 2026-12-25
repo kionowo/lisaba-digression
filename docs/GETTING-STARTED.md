@@ -76,9 +76,11 @@ result = detector.detect_with_context("Can you explain that further?", history, 
 print(result.level.value, result.is_followup)   # continuation True
 ```
 
-When the verdict is `continuation` and there are at least two earlier messages,
-the detector also checks for a follow-up question and for topic drift. A drift
-turns the verdict into `topic_drift`.
+With at least one earlier message, a follow-up question is a `continuation`,
+even when the keywords alone said the topic changed; `followup_overrode_level`
+then holds what they said. With at least two, and a `continuation` verdict, the
+detector also checks for topic drift, which turns the verdict into
+`topic_drift`.
 
 ## 4. Choosing a strategy
 
