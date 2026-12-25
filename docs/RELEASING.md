@@ -47,6 +47,4 @@ workflow `release.yml`, no environment. The first upload creates the project.
    run from a branch instead of a tag is refused. A version on PyPI is
    permanent: a file can be deleted, never replaced.
 5. **After.** Check <https://pypi.org/project/lisaba-digression/>, then
-   `pip install lisaba-digression` in a clean environment. Remove the
-   "once 0.1.0 is published there" caveat from `docs/GETTING-STARTED.md` after
-   the first release.
+   `pip install lisaba-digression` in a clean environment.

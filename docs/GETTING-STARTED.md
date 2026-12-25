@@ -4,9 +4,8 @@
 
 Python 3.12 only.
 
-**From PyPI**, once 0.1.0 is published there (wheels for Linux, Windows and
-macOS; elsewhere pip builds the source distribution, which needs a Rust
-toolchain):
+**From PyPI** (wheels for Linux, Windows and macOS; elsewhere pip builds the
+source distribution, which needs a Rust toolchain):
 
 ```bash
 pip install lisaba-digression
