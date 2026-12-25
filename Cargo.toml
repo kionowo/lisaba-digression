@@ -1,0 +1,15 @@
+# The ONE workspace. There were two: this one, and `rust/Cargo.toml` declaring
+# the same two crates as `core` and `python`.
+#
+# Both worked, and they were not the same. Cargo picks the nearest enclosing
+# workspace, so `cargo test --workspace` from here used this one and
+# `Cargo.lock`, while maturin — `manifest-path = "rust/python/Cargo.toml"` in
+# pyproject.toml — resolved up to `rust/Cargo.toml` and used `rust/Cargo.lock`.
+# Two lockfiles, identical on the day somebody looked and kept so by nothing:
+# the wheel CI ships and the code CI tested could resolve different versions,
+# and an audit of one said nothing about the other.
+#
+# One workspace, one lockfile, one thing to audit.
+[workspace]
+members = ["rust/core", "rust/python"]
+resolver = "2"

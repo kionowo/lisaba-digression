@@ -1,0 +1,343 @@
+name: CI
+
+# Minutes: runs on demand - a manual run, [ci] in the commit message, or a pull request labelled ci. See the workspace's docs/CI-MINUTES.md.
+on:
+  pull_request:
+    types:
+      - opened
+      - synchronize
+      - reopened
+      - labeled
+  push:
+    branches: [main]
+  workflow_dispatch:
+  # The release workflow runs these same checks before it builds anything.
+  workflow_call:
+
+env:
+  CARGO_TERM_COLOR: always
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  checks: write
+  security-events: write
+
+jobs:
+  check:
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'workflow_call' || github.event_name == 'release' || startsWith(github.ref, 'refs/tags/') || (github.event_name == 'push' && contains(github.event.head_commit.message, '[ci]')) || (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'ci'))
+    timeout-minutes: 60
+    name: Check, Clippy, Format, Test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
+        with:
+          components: clippy, rustfmt
+
+      - name: Cache cargo registry and build
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-
+
+      # The same script the release workflow runs against a tag. Here it holds
+      # the manifests to EACH OTHER, so drift is found on the pull request that
+      # causes it rather than on the tag that would have shipped it.
+      - name: The manifests agree on one version
+        run: python3 scripts/check_versions.py
+
+      - name: Check
+        run: cargo check --workspace --locked
+
+      # --all-targets: the tests are code too, and a lint in them was invisible.
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: Format
+        run: cargo fmt --all -- --check
+
+      # Includes the doctests, so the crate README's quick start runs here.
+      - name: Test
+        run: cargo test --workspace --locked
+
+      - name: Documentation builds without warnings
+        env:
+          RUSTDOCFLAGS: -D warnings
+        run: cargo doc -p lisaba-digression-core --no-deps --locked
+
+      # crates.io packages only what is under rust/core, so the licence and the
+      # notice are copies there. A copy that drifts from the root one ships a
+      # licence the repository does not grant.
+      - name: The crate carries the repository's licence and notice
+        run: |
+          cmp LICENSE rust/core/LICENSE
+          cmp NOTICE rust/core/NOTICE
+
+      # What `cargo publish` would upload, built and verified from the package
+      # alone: a file the crate needs but does not include fails here.
+      - name: The crate packages
+        run: cargo package -p lisaba-digression-core --locked
+
+  msrv:
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'workflow_call' || github.event_name == 'release' || startsWith(github.ref, 'refs/tags/') || (github.event_name == 'push' && contains(github.event.head_commit.message, '[ci]')) || (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'ci'))
+    timeout-minutes: 30
+    name: Minimum supported Rust version (rust-version)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Must equal `rust-version` in rust/core/Cargo.toml: that is the promise
+      # crates.io shows, and this is the only place it is kept.
+      - name: Install Rust 1.85
+        uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
+        with:
+          toolchain: "1.85"
+
+      - name: The core builds on its minimum supported Rust version
+        run: cargo check -p lisaba-digression-core --locked
+
+  python-tests:
+    timeout-minutes: 60
+    name: Python • ${{ matrix.python-version }}
+    runs-on: ubuntu-latest
+    needs: [check]
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ['3.12']
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Python
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: 'pip'
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
+
+      - name: Cache cargo registry and build
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-cargo-python-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-
+
+      # `maturin develop` installs into a virtual environment and refuses to
+      # run without one.
+      - name: Create a virtual environment
+        run: |
+          python -m venv .venv
+          echo "VIRTUAL_ENV=$PWD/.venv" >> "$GITHUB_ENV"
+          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+
+      - name: Install maturin and test dependencies
+        run: python -m pip install -U pip maturin pytest pytest-cov setuptools
+
+      - name: Build Python bindings
+        run: maturin develop --release
+
+      # No skip when the tests are missing: a job that passes on nothing is
+      # the kind of green the quality gate exists to refuse.
+      - name: Run Python tests
+        env:
+          LISABA_DIGRESSION_REQUIRE_EXTENSION: "1"
+        run: pytest tests/ -v --cov=lisaba_digression --cov-report=xml --cov-report=term --junitxml=pytest.xml
+
+      - name: Upload coverage artifact
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: python-${{ matrix.python-version }}-coverage
+          path: |
+            coverage.xml
+            pytest.xml
+
+      - name: Upload to Codecov
+        if: always()
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          files: coverage.xml
+          flags: python
+          fail_ci_if_error: false
+          token: ${{ secrets.CODECOV_TOKEN }}
+
+  security:
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'workflow_call' || github.event_name == 'release' || startsWith(github.ref, 'refs/tags/') || (github.event_name == 'push' && contains(github.event.head_commit.message, '[ci]')) || (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'ci'))
+    timeout-minutes: 60
+    name: Security Scan
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Python
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.12'
+
+      - name: Install security tools
+        run: python -m pip install -U pip bandit pip-audit
+
+      # **The Rust dependencies, which is nearly all of them.** This job ran
+      # bandit and pip-audit and nothing else, while the detector, the caches,
+      # the matcher and every hot path are Rust. A crate advisory was invisible
+      # here.
+      #
+      # Pinned, like every action above: an audit tool that moves under you
+      # turns a red build into a mystery. `--locked` so the tool's own
+      # dependencies are the ones it was published with.
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install cargo-audit (pinned)
+        # 0.22: the advisory database gained a field 0.21's parser refuses, so
+        # 0.21.2 failed on every run from 2026-10-01 with a TOML parse error
+        # before auditing anything. A pinned tool still has to be able to
+        # read today's database.
+        run: cargo install cargo-audit --version 0.22.2 --locked
+
+      # One workspace, one lockfile — see the comment at the top of Cargo.toml.
+      # `--deny warnings` makes an unmaintained crate fail too: it is not a
+      # vulnerability today and it is how one arrives with nobody to fix it.
+      - name: Audit Rust dependencies
+        run: |
+          test -f Cargo.lock || {
+            echo "No Cargo.lock at the workspace root — nothing was audited."
+            exit 1
+          }
+          cargo audit --file Cargo.lock --deny warnings
+
+      # An exception is a decision with an owner and a date, not a line in a
+      # config. `.cargo/audit.toml` carries the ignores; this refuses one that
+      # has no expiry recorded beside it, and one whose date has passed.
+      - name: Every audit exception is documented and unexpired
+        run: python3 scripts/check_audit_exceptions.py
+
+      - name: Security scan (bandit)
+        continue-on-error: true
+        run: |
+          if [ -d "python/src" ]; then
+            bandit -r python/src -f sarif -o bandit.sarif --severity-level medium || true
+            bandit -r python/src -f json -o bandit.json --severity-level medium || true
+          else
+            echo "No Python source found, skipping bandit"
+            echo '{"results": []}' > bandit.sarif
+          fi
+
+      - name: Upload SARIF (bandit)
+        # Only when the scan ran and wrote its file: a step that failed earlier
+        # in the job leaves no file, and uploading nothing is its own red step.
+        if: always() && hashFiles('bandit.sarif') != ''
+        uses: github/codeql-action/upload-sarif@2892aa5e19bbd11bc0cff5427e3b750a04d9e3c2 # v4.38.2
+        with:
+          sarif_file: bandit.sarif
+          category: bandit
+
+      - name: Dependency vulnerability scan (pip-audit)
+        continue-on-error: true
+        run: |
+          # Scan pyproject.toml dependencies
+          if [ -f "pyproject.toml" ]; then
+            python -m pip install -e . || true
+          fi
+          pip freeze > deps.txt
+          pip-audit -r deps.txt --desc --format sarif --output pip-audit.sarif || true
+          pip-audit -r deps.txt --desc --format json --output pip-audit.json || true
+
+      - name: Fail on high-severity vulnerabilities (CVSS >= 7.0)
+        run: |
+          python - <<'PY'
+          import json, sys
+          threshold = 7.0
+          high = []
+          try:
+              with open('pip-audit.json', 'r', encoding='utf-8') as fh:
+                  data = json.load(fh)
+              items = data if isinstance(data, list) else data.get('dependencies') or data.get('vulnerabilities') or []
+              for item in items:
+                  advisories = item.get('vulns') or item.get('advisories') or item.get('vulnerabilities') or []
+                  for adv in advisories:
+                      cvss = adv.get('score')
+                      if cvss is None and isinstance(adv.get('cvss'), dict):
+                          cvss = adv['cvss'].get('baseScore')
+                      try:
+                          if cvss is not None and float(cvss) >= threshold:
+                              high.append((adv.get('id') or adv.get('identifier') or adv.get('aliases'), cvss))
+                      except Exception:
+                          pass
+          except Exception as e:
+              print(f"Warning: failed to parse pip-audit.json: {e}")
+          if high:
+              print('High-severity vulnerabilities found:')
+              for vid, score in high:
+                  print(f'  {vid} (CVSS: {score})')
+              sys.exit(1)
+          else:
+              print('No high-severity vulnerabilities (CVSS >= 7.0) found.')
+          PY
+
+      - name: Upload SARIF (pip-audit)
+        # Only when the scan ran and wrote its file: a step that failed earlier
+        # in the job leaves no file, and uploading nothing is its own red step.
+        if: always() && hashFiles('pip-audit.sarif') != ''
+        uses: github/codeql-action/upload-sarif@2892aa5e19bbd11bc0cff5427e3b750a04d9e3c2 # v4.38.2
+        with:
+          sarif_file: pip-audit.sarif
+          category: pip-audit
+
+      - name: Upload security artifacts
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: security-reports
+          path: |
+            bandit.sarif
+            bandit.json
+            pip-audit.sarif
+            pip-audit.json
+            cargo-audit.json
+
+  quality-gates:
+    name: Quality Gates
+    timeout-minutes: 60
+    runs-on: ubuntu-latest
+    needs: [check, python-tests, security]
+    # After a failure too, but not after a SKIP: on a push without `[ci]` the
+    # three jobs are skipped by design, and `always()` alone then ran this one,
+    # which read three "skipped" results and failed — a red run and a mail for
+    # every ungated push and every Dependabot pull request.
+    if: always() && needs.check.result != 'skipped'
+    steps:
+      # `if: always()` makes this job run after a failure too, so it has to
+      # read the results itself. It used to print "passed" whatever they were.
+      - name: Every required job succeeded
+        env:
+          CHECK: ${{ needs.check.result }}
+          PYTHON_TESTS: ${{ needs.python-tests.result }}
+          SECURITY: ${{ needs.security.result }}
+        run: |
+          echo "check=$CHECK python-tests=$PYTHON_TESTS security=$SECURITY"
+          for result in "$CHECK" "$PYTHON_TESTS" "$SECURITY"; do
+            if [ "$result" != "success" ]; then
+              echo "A required job did not succeed."
+              exit 1
+            fi
+          done

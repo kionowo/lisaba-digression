@@ -1,0 +1,18 @@
+# Advisories `cargo audit` is told to pass over.
+#
+# EMPTY ON PURPOSE. An ignore here suppresses a real finding on every future
+# run, so each one is a decision somebody made and must be able to defend.
+#
+# To add one, write the id in `ignore` below AND a block in
+# `docs/AUDIT-EXCEPTIONS.md` giving:
+#
+#   * why this advisory does not reach us — the path, not "low risk";
+#   * who decided;
+#   * the date it stops being accepted, in `YYYY-MM-DD`.
+#
+# `scripts/check_audit_exceptions.py` fails the security job when an id here
+# has no block, or when its date has passed. An exception with no expiry is a
+# permanent silence, and that is the thing being prevented.
+
+[advisories]
+ignore = []
