@@ -2,7 +2,7 @@
 name = "lisaba-digression-python"
 version = "0.1.0"
 edition = "2021"
-rust-version = "1.85"
+rust-version = "1.88"
 license = "Apache-2.0"
 # The Python extension ships to PyPI as a wheel (maturin), never to crates.io.
 publish = false

@@ -50,7 +50,7 @@ every parameter, error and limit.
 
 ## Minimum supported Rust version
 
-1.85.
+1.88.
 
 ## License
 

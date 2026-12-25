@@ -2,7 +2,7 @@
 name = "lisaba-digression-core"
 version = "0.1.0"
 edition = "2021"
-rust-version = "1.85"
+rust-version = "1.88"
 description = "Tells whether a message stays on the conversation's topic: keyword fast path, optional LLM slow path, drift and follow-up detection"
 license = "Apache-2.0"
 repository = "https://github.com/kionowo/lisaba-digression"

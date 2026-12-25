@@ -99,10 +99,10 @@ jobs:
 
       # Must equal `rust-version` in rust/core/Cargo.toml: that is the promise
       # crates.io shows, and this is the only place it is kept.
-      - name: Install Rust 1.85
+      - name: Install Rust 1.88
         uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
         with:
-          toolchain: "1.85"
+          toolchain: "1.88"
 
       - name: The core builds on its minimum supported Rust version
         run: cargo check -p lisaba-digression-core --locked
