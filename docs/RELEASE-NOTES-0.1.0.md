@@ -30,4 +30,4 @@ since, several items breaking for code written against it, is in the
 
 ## Minimum supported Rust version
 
-1.85.
+1.88.
