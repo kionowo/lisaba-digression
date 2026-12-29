@@ -23,10 +23,11 @@ workflow `release.yml`, no environment. The first upload creates the project.
    git tag -a vX.Y.Z -m "lisaba-digression X.Y.Z" && git push origin vX.Y.Z
    ```
 
-   The workflow refuses a tag that differs from the manifests, runs the whole
+   The workflow refuses a tag that differs from the manifests or that has no
+   release notes, runs the whole
    CI, builds the wheels (Linux manylinux, Windows, macOS universal2) and the
    sdist, installs and tests each wheel on its own platform, and creates the
-   GitHub release. Nothing reaches PyPI.
+   GitHub release with those notes. Nothing reaches PyPI.
 3. **The rehearsal**, on the tag, with the default `dry_run`:
 
    ```bash

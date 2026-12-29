@@ -49,6 +49,9 @@ jobs:
         run: |
           if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
             python3 scripts/check_versions.py "${GITHUB_REF_NAME}"
+            notes="docs/RELEASE-NOTES-${GITHUB_REF_NAME#v}.md"
+            if [ ! -f "$notes" ]; then
+              echo "::error::${GITHUB_REF_NAME} has no $notes"; exit 1; fi
           else
             # `workflow_dispatch` from a branch: there is no tag to compare
             # against, so hold the manifests to each other.
@@ -178,6 +181,14 @@ jobs:
     permissions:
       contents: write          # needed to create GitHub Releases
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: The release notes of this version
+        id: notes
+        run: echo "path=docs/RELEASE-NOTES-${GITHUB_REF_NAME#v}.md" >> "$GITHUB_OUTPUT"
+
       # The wheels and the sdist, and nothing else: the CI checks this workflow
       # calls upload their reports (bandit.json, coverage.xml, pytest.xml,
       # pip-audit.json) to the same run, and downloading every artifact put
@@ -199,11 +210,13 @@ jobs:
       - name: List built wheels
         run: ls -lh dist/
 
+      # The notes written for this version, not a list of merged pull requests.
+      # The `version` job has already refused a version without them.
       - name: Create GitHub Release
         uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
         with:
           files: dist/*
-          generate_release_notes: true
+          body_path: ${{ steps.notes.outputs.path }}
 
   # **What would be uploaded, checked as PyPI will see it.** Runs on every
   # manual run, the dry run included: the rehearsal is this job.
