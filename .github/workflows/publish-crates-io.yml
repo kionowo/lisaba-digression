@@ -1,0 +1,95 @@
+name: Publish to crates.io
+
+# The Rust core only. The Python package goes to PyPI from release.yml, on the
+# same tag.
+
+# Manual only: nothing else may publish a crates.io version.
+#
+# A published version is never replaced or overwritten, and `cargo yank` only
+# stops new dependents from selecting it. So this verifies before it uploads,
+# and the dry run is the default.
+#
+# A real publish runs on the version's tag, so the code of every published
+# version can be found again:
+#   gh workflow run publish-crates-io.yml --ref vX.Y.Z -f dry_run=false
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'True only validates the package. False publishes permanently to crates.io.'
+        type: boolean
+        default: true
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  publish:
+    name: lisaba-digression-core
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: A real publish runs on a tag
+        if: ${{ !inputs.dry_run && github.ref_type != 'tag' }}
+        run: |
+          echo "::error::publish from the version's tag (--ref vX.Y.Z), not from $GITHUB_REF"
+          exit 1
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # main, to check the tag is on it
+
+      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
+
+      - name: The tag is the version, on main
+        if: ${{ github.ref_type == 'tag' }}
+        run: |
+          set -euo pipefail
+          version=$(cargo metadata --no-deps --format-version 1 --locked \
+            | python3 -c "import json,sys; print(next(p['version'] for p in json.load(sys.stdin)['packages'] if p['name']=='lisaba-digression-core'))")
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::the tag is $GITHUB_REF_NAME, the crate is $version"; exit 1; fi
+          if ! git merge-base --is-ancestor HEAD origin/main; then
+            echo "::error::$GITHUB_REF_NAME is not on main"; exit 1; fi
+
+      # crates.io refuses a second upload of one version, after everything else
+      # has run. A 404 means the crate has no version yet; any other failure to
+      # read the index stops here.
+      - name: The version is not on crates.io yet
+        run: |
+          set -euo pipefail
+          version=$(cargo metadata --no-deps --format-version 1 --locked \
+            | python3 -c "import json,sys; print(next(p['version'] for p in json.load(sys.stdin)['packages'] if p['name']=='lisaba-digression-core'))")
+          status=$(curl -sS -o index.jsonl -w '%{http_code}' \
+            -A "kionowo-publish (security@kionowo.com)" \
+            https://index.crates.io/li/sa/lisaba-digression-core)
+          case "$status" in
+            404) echo "lisaba-digression-core $version: first publication" ;;
+            200) VERSION="$version" python3 -c "
+          import json, os, sys
+          taken = [json.loads(line)['vers'] for line in open('index.jsonl')]
+          sys.exit('::error::' + os.environ['VERSION'] + ' is already on crates.io' if os.environ['VERSION'] in taken else 0)" ;;
+            *) echo "::error::crates.io index answered $status"; exit 1 ;;
+          esac
+          rm index.jsonl
+
+      - name: Tests
+        run: cargo test -p lisaba-digression-core --locked
+
+      # Packages the crate and builds it on its own, outside this workspace.
+      - name: Package and verify
+        run: cargo publish --dry-run --locked -p lisaba-digression-core
+
+      - name: Publish
+        if: ${{ !inputs.dry_run }}
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+        run: cargo publish --locked -p lisaba-digression-core

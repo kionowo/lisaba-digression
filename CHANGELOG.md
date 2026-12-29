@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-29
+
+The Rust core, `lisaba-digression-core`, is on crates.io. The code is that of
+0.1.0, in Rust and in Python.
+
 ## [0.1.0] - 2026-12-25
 
 The first public release.
@@ -64,5 +69,6 @@ breaking for code written against it:
 - `rust/python/` -- PyO3 bindings
 - `python/src/` -- Python package wrapper
 
-[Unreleased]: https://github.com/kionowo/lisaba-digression/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/kionowo/lisaba-digression/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/kionowo/lisaba-digression/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/kionowo/lisaba-digression/releases/tag/v0.1.0

@@ -140,7 +140,7 @@ The details are in the [reference](REFERENCE.md#llm-provider).
 
 ```toml
 [dependencies]
-lisaba-digression-core = { git = "https://github.com/kionowo/lisaba-digression" }
+lisaba-digression-core = "0.1"
 async-trait = "0.1"
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
 ```

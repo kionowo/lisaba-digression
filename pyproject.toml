@@ -6,7 +6,7 @@ build-backend = "maturin"
 
 [project]
 name = "lisaba-digression"
-version = "0.1.0"
+version = "0.1.1"
 description = "Tells whether a message stays on the conversation's topic: keyword fast path, optional LLM, drift and follow-up detection (Rust core)"
 readme = "README.md"
 license = "Apache-2.0"

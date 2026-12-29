@@ -1,8 +1,9 @@
 # Releasing
 
 A release is a `vX.Y.Z` tag. The tag builds and tests the wheels and attaches
-them to a GitHub release; PyPI is a second, deliberate step, rehearsed first.
-Everything runs in `.github/workflows/release.yml`.
+them to a GitHub release; PyPI and crates.io are second, deliberate steps,
+rehearsed first. `.github/workflows/release.yml` does the release and PyPI,
+`.github/workflows/publish-crates-io.yml` does crates.io.
 
 ## Once, before the first upload
 
@@ -11,11 +12,14 @@ PyPI uploads use Trusted Publishing: no token exists. On
 project `lisaba-digression`: owner `kionowo`, repository `lisaba-digression`,
 workflow `release.yml`, no environment. The first upload creates the project.
 
+crates.io uploads read the repository secret `CARGO_REGISTRY_TOKEN`.
+
 ## Each release
 
 1. **The version, in the three manifests.** `pyproject.toml`,
    `rust/core/Cargo.toml` and `rust/python/Cargo.toml` carry the same number,
-   which `python3 scripts/check_versions.py` checks. Date the release in
+   which `python3 scripts/check_versions.py` checks, and `cargo check` writes
+   to `Cargo.lock`. Date the release in
    `CHANGELOG.md` and write `docs/RELEASE-NOTES-X.Y.Z.md`.
 2. **The tag.**
 
@@ -47,5 +51,15 @@ workflow `release.yml`, no environment. The first upload creates the project.
    The files the build jobs tested and the preflight checked go to PyPI. A
    run from a branch instead of a tag is refused. A version on PyPI is
    permanent: a file can be deleted, never replaced.
-5. **After.** Check <https://pypi.org/project/lisaba-digression/>, then
-   `pip install lisaba-digression` in a clean environment.
+5. **The Rust core, on crates.io**, on the same tag, rehearsed then uploaded:
+
+   ```bash
+   gh workflow run publish-crates-io.yml --ref vX.Y.Z
+   gh workflow run publish-crates-io.yml --ref vX.Y.Z -f dry_run=false
+   ```
+
+   A real run anywhere but on the tag is refused. A version on crates.io is
+   permanent too.
+6. **After.** Check <https://pypi.org/project/lisaba-digression/>, then
+   `pip install lisaba-digression` in a clean environment, and
+   <https://crates.io/crates/lisaba-digression-core>.
