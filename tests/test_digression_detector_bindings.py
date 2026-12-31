@@ -1,4 +1,4 @@
-"""Binding-level tests for the PyO3 ``DigressionDetector`` (Comment 4).
+"""Binding-level tests for the PyO3 ``DigressionDetector``.
 
 These tests exercise the strategies that go through the fast path
 (``fast_only``, ``fast_then_slow``, ``hybrid``) and verify:

@@ -9,8 +9,8 @@ themselves, in the dry run as in the real one:
   (manylinux: PyPI refuses a plain `linux_x86_64` wheel), Windows and macOS
   (universal2, so Intel Macs are not left to build from source);
 * every file named with the version the manifests carry (check_versions.py);
-* every wheel built for CPython 3.12, the only version `requires-python` allows,
-  and carrying the compiled extension: a wheel of the Python files alone
+* every wheel built for the stable ABI of CPython 3.12 (`cp312-abi3`), which every
+  later Python loads, and carrying the compiled extension: a wheel of the Python files alone
   installs and then fails at import;
 * the licence and the notice in every file, and the licence declared as an
   SPDX expression in the metadata.
@@ -48,11 +48,11 @@ def check_wheel(wheel: pathlib.Path, version: str) -> list[str]:
     parts = wheel.name[: -len(".whl")].split("-")
     if len(parts) != 5:
         return [f"{wheel.name}: not a wheel file name (name-version-python-abi-platform)"]
-    _name, wheel_version, python, _abi, _platform = parts
+    _name, wheel_version, python, abi, _platform = parts
     if wheel_version != version:
         problems.append(f"{wheel.name}: version {wheel_version}, the manifests say {version}")
-    if python != "cp312":
-        problems.append(f"{wheel.name}: built for {python}; requires-python allows only CPython 3.12")
+    if (python, abi) != ("cp312", "abi3"):
+        problems.append(f"{wheel.name}: built for {python}-{abi}, not cp312-abi3")
 
     names = zipfile.ZipFile(wheel).namelist()
     if not any(re.fullmatch(rf"{NAME}/{NAME}\.[^/]*(so|pyd)", n) for n in names):

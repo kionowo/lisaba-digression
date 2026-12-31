@@ -40,7 +40,7 @@ crates.io uploads read the repository secret `CARGO_REGISTRY_TOKEN`.
 
    The `PyPI preflight` job checks the files exactly as they would be uploaded:
    `twine check --strict`, then `scripts/check_distributions.py` (a wheel per
-   platform, the version, CPython 3.12, the compiled extension, the licence
+   platform, the version, the stable ABI of Python 3.12, the compiled extension, the licence
    and the notice). `Publish to PyPI` is skipped.
 4. **The upload**, once the rehearsal is green:
 

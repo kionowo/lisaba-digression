@@ -22,16 +22,16 @@ V = "0.1.0"
 PLATFORMS = ("manylinux_2_17_x86_64.manylinux2014_x86_64", "win_amd64", "macosx_10_12_universal2")
 
 
-def wheel(dist: Path, platform: str, *, version: str = V, python: str = "cp312",
+def wheel(dist: Path, platform: str, *, version: str = V, python: str = "cp312", abi: str = "abi3",
           extension: bool = True, licences=("LICENSE", "NOTICE"),
           licence_expression: str | None = "Apache-2.0") -> Path:
-    path = dist / f"lisaba_digression-{version}-{python}-{python}-{platform}.whl"
+    path = dist / f"lisaba_digression-{version}-{python}-{abi}-{platform}.whl"
     info = f"lisaba_digression-{version}.dist-info"
     with zipfile.ZipFile(path, "w") as z:
         z.writestr("lisaba_digression/__init__.py", "")
         if extension:
             suffix = "pyd" if platform.startswith("win") else "so"
-            z.writestr(f"lisaba_digression/lisaba_digression.cp312-{platform}.{suffix}", b"\0")
+            z.writestr(f"lisaba_digression/lisaba_digression.abi3.{suffix}", b"\0")
         for licence in licences:
             z.writestr(f"{info}/licenses/{licence}", "text")
         metadata = "Metadata-Version: 2.4\nName: lisaba-digression\n"
@@ -96,7 +96,7 @@ def test_a_wheel_for_another_python_is_refused(tmp_path: Path):
     for platform in PLATFORMS[1:]:
         wheel(tmp_path, platform)
     sdist(tmp_path)
-    only(check(tmp_path, V), "built for cp313")
+    only(check(tmp_path, V), "built for cp313-abi3")
 
 
 def test_a_wheel_without_the_extension_is_refused(tmp_path: Path):

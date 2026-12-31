@@ -6,23 +6,22 @@ build-backend = "maturin"
 
 [project]
 name = "lisaba-digression"
-version = "0.1.1"
+version = "0.1.2"
 description = "Tells whether a message stays on the conversation's topic: keyword fast path, optional LLM, drift and follow-up detection (Rust core)"
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
 authors = [{ name = "Kionowo" }]
 keywords = ["digression", "topic", "conversation", "nlp", "llm"]
-# One version, floor and ceiling. 3.13 is not adopted yet and 3.11 is no
-# longer tested anywhere: every workflow in this workspace runs 3.12, and
-# the devcontainer does too. An open range advertises support for versions
-# nothing here exercises — the failure then lands on the user, at import.
-requires-python = ">=3.12,<3.13"
+# The versions CI tests. The ceiling moves when CI runs the next one.
+requires-python = ">=3.12,<3.15"
 classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Developers",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
     "Programming Language :: Rust",
     "Topic :: Text Processing :: Linguistic",
     "Topic :: Scientific/Engineering :: Artificial Intelligence",

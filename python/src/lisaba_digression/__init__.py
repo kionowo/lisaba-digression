@@ -1,6 +1,4 @@
-"""Fast Rust-powered digression detection for Lisaba.
-
-This package provides high-performance digression detection using Rust:
+"""Tells whether a message stays on the conversation's topic. The core is Rust:
 - Fast path: Aho-Corasick keyword matching (~microseconds)
 - Slow path: LLM analysis through a Python callable, or a local heuristic
 - Caching and rate limiting built-in

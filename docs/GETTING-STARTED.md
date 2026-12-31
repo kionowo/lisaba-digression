@@ -2,7 +2,7 @@
 
 ## 1. Install
 
-Python 3.12 only.
+Python 3.12, 3.13 or 3.14.
 
 **From PyPI** (wheels for Linux, Windows and macOS; elsewhere pip builds the
 source distribution, which needs a Rust toolchain):

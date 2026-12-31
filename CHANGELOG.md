@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.2] - unreleased
+
+- Python 3.13 and 3.14 are supported. One wheel per platform serves every Python
+  from 3.12 on.
+- The Rust core is that of 0.1.1.
+
 ## [0.1.1] - 2026-12-29
 
 The Rust core, `lisaba-digression-core`, is on crates.io. The code is that of

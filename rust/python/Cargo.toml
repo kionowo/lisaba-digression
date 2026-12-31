@@ -1,6 +1,6 @@
 [package]
 name = "lisaba-digression-python"
-version = "0.1.1"
+version = "0.1.2"
 edition = "2021"
 rust-version = "1.88"
 license = "Apache-2.0"
@@ -13,7 +13,8 @@ crate-type = ["cdylib"]
 
 [dependencies]
 lisaba-digression-core = { path = "../core" }
-pyo3 = { version = "0.30", features = ["extension-module"] }
+# abi3: one wheel per platform serves every Python from 3.12 on.
+pyo3 = { version = "0.30", features = ["extension-module", "abi3-py312"] }
 tokio = { version = "1", features = ["rt-multi-thread", "sync", "time"] }
 async-trait = "0.1"
 
