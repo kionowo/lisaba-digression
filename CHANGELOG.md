@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.1.2] - unreleased
+## [0.1.2] - 2026-12-31
 
 - Python 3.13 and 3.14 are supported. One wheel per platform serves every Python
   from 3.12 on.
@@ -79,6 +79,7 @@ breaking for code written against it:
 - `rust/python/` -- PyO3 bindings
 - `python/src/` -- Python package wrapper
 
-[Unreleased]: https://github.com/kionowo/lisaba-digression/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/kionowo/lisaba-digression/compare/v0.1.2...HEAD
+[0.1.2]: https://github.com/kionowo/lisaba-digression/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/kionowo/lisaba-digression/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/kionowo/lisaba-digression/releases/tag/v0.1.0
