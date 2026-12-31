@@ -19,7 +19,7 @@ include = ["src/**/*.rs", "README.md", "LICENSE", "NOTICE"]
 [dependencies]
 aho-corasick = "1.1"
 regex = "1"
-rust-stemmers = "1.2"
+rust-stemmers = "2.0"
 moka = { version = "0.12", features = ["future"] }
 # Only what the crate uses: a library that asks for "full" imposes the whole of
 # tokio (signals, process, fs, net) on every application that depends on it.
