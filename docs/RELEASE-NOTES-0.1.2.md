@@ -7,7 +7,13 @@ them all.
 pip install --upgrade lisaba-digression
 ```
 
-The detection is that of 0.1.1, in Rust and in Python: there is nothing to change
-in an application that uses either.
+The slow path decides better, in Rust and in Python; the interface is that of 0.1.1:
+
+- without an LLM, it reads whole words. "distribution" holds "but", and was a change
+  of topic;
+- an LLM's answer in a Markdown code block is read, and no longer refused and paid
+  for again;
+- the rate limit gives back its permits at the configured rate, however often it is
+  asked.
 
 Minimum supported Rust version: 1.88.

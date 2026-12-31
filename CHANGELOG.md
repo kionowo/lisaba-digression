@@ -11,7 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Python 3.13 and 3.14 are supported. One wheel per platform serves every Python
   from 3.12 on.
-- The Rust core is that of 0.1.1.
+- Without an LLM, the slow path reads whole words: "distribution" holds "but" and was
+  a change of topic.
+- An LLM's answer in a Markdown code block is read. It was refused, and asked again.
+- The rate limit gives back its permits at the configured rate, however often it is
+  asked.
 
 ## [0.1.1] - 2026-12-29
 

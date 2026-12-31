@@ -130,7 +130,13 @@ impl TokenBucket {
                 .permits
                 .saturating_add(refill_amount)
                 .min(self.max_permits);
-            self.last_refill = now;
+            // Only the time those permits took: the rest counts for the next.
+            // Dropped, frequent calls were refilled less than the rate.
+            let taken = Duration::try_from_secs_f32(refill_amount as f32 / self.refill_rate);
+            self.last_refill = taken
+                .ok()
+                .and_then(|taken| self.last_refill.checked_add(taken))
+                .map_or(now, |at| at.min(now));
         }
 
         if self.permits > 0 {
@@ -191,6 +197,33 @@ struct Prompt<'a> {
     message: &'a str,
     /// How many history entries were sent.
     history_kept: usize,
+}
+
+/// The JSON inside a Markdown code block, when the model put it in one: many do,
+/// asked not to.
+fn without_code_fence(answer: &str) -> &str {
+    let answer = answer.trim();
+    let Some(inside) = answer.strip_prefix("```") else {
+        return answer;
+    };
+    let inside = inside.strip_suffix("```").unwrap_or(inside);
+    // The language, if it is named: "json".
+    inside
+        .trim_start_matches(|c: char| c.is_ascii_alphanumeric())
+        .trim()
+}
+
+/// The words of `text`: runs of letters and digits.
+fn words(text: &str) -> impl Iterator<Item = &str> {
+    text.split(|c: char| !c.is_alphanumeric())
+}
+
+fn has_word(text: &str, wanted: &[&str]) -> bool {
+    words(text).any(|word| wanted.contains(&word))
+}
+
+fn has_word_starting(text: &str, starts: &[&str]) -> bool {
+    words(text).any(|word| starts.iter().any(|start| word.starts_with(start)))
 }
 
 /// Slow-path detector using LLM analysis.
@@ -397,7 +430,7 @@ impl SlowPathDetector {
                     }
 
                     if attempts < self.max_retries {
-                        let delay_ms = (100u64 * 2_u64.pow(attempts as u32)).min(60_000);
+                        let delay_ms = (100u64 << attempts.min(10)).min(60_000);
                         let delay = std::time::Duration::from_millis(delay_ms);
                         debug!(
                             "LLM call failed, retrying in {:?} (attempt {}/{})",
@@ -483,7 +516,8 @@ impl SlowPathDetector {
                 }
             };
 
-        let parsed: LLMDigressionResponse = serde_json::from_str(&llm_response).map_err(|e| {
+        let answer = without_code_fence(&llm_response);
+        let parsed: LLMDigressionResponse = serde_json::from_str(answer).map_err(|e| {
             DigressionError::LLMInvalidResponse(format!("not the JSON the prompt asks for: {}", e))
         })?;
 
@@ -540,11 +574,12 @@ impl SlowPathDetector {
     ) -> DigressionLevel {
         let lower = message.to_lowercase();
 
-        if lower.contains("but") || lower.contains("however") || lower.contains("by the way") {
+        // Whole words: "but" is in "distribution".
+        if has_word(&lower, &["but", "however"]) || lower.contains("by the way") {
             return DigressionLevel::MajorShift;
         }
 
-        if lower.contains("anyway")
+        if has_word(&lower, &["anyway", "anyways"])
             || lower.contains("speaking of")
             || lower.contains("talking about")
         {
@@ -702,13 +737,11 @@ impl SlowPathDetector {
     fn extract_domain_from_message(&self, message: &str) -> Option<String> {
         let lower = message.to_lowercase();
 
-        if lower.contains("code") || lower.contains("programming") || lower.contains("software") {
+        if has_word_starting(&lower, &["code", "programming", "software"]) {
             Some("technology".to_string())
-        } else if lower.contains("business") || lower.contains("market") || lower.contains("sales")
-        {
+        } else if has_word_starting(&lower, &["business", "market", "sales"]) {
             Some("business".to_string())
-        } else if lower.contains("science") || lower.contains("research") || lower.contains("study")
-        {
+        } else if has_word_starting(&lower, &["science", "research", "study"]) {
             Some("science".to_string())
         } else {
             Some("general".to_string())
@@ -722,5 +755,52 @@ impl SlowPathDetector {
 
     async fn refund_rate_limit(&self) {
         self.rate_limiter.write().await.refund();
+    }
+}
+
+#[cfg(test)]
+mod unit_tests {
+    use super::*;
+
+    #[test]
+    fn the_heuristic_reads_words_not_pieces_of_them() {
+        let detector = SlowPathDetector::new(1, 1, 1);
+        let level = |m: &str| detector.analyze_digression_level(m, Some("x"));
+        assert_eq!(
+            level("Show the distribution of a contribution"),
+            DigressionLevel::Continuation
+        );
+        assert_eq!(level("But why?"), DigressionLevel::MajorShift);
+        assert_eq!(level("anyway, go on"), DigressionLevel::MinorShift);
+        let domain = |m: &str| detector.extract_domain_from_message(m).unwrap();
+        assert_eq!(domain("decode a supermarket ticket"), "general");
+        assert_eq!(domain("which codes?"), "technology");
+        assert_eq!(domain("the markets today"), "business");
+    }
+
+    #[test]
+    fn a_json_answer_is_read_in_a_code_block_or_not() {
+        for answer in [
+            "{\"a\": 1}",
+            "```json\n{\"a\": 1}\n```",
+            " ```\n{\"a\": 1}```\n",
+        ] {
+            assert_eq!(without_code_fence(answer), "{\"a\": 1}");
+        }
+    }
+
+    #[test]
+    fn a_bucket_asked_often_refills_at_its_rate() {
+        // 0.7 s apart at 2 per second: 1.4 permits each time, of which 0.4 was lost.
+        let start = Instant::now();
+        let mut bucket = TokenBucket::new(1000, 2.0);
+        bucket.permits = 0;
+        bucket.last_refill = start - Duration::from_millis(1400);
+        assert!(bucket.try_consume());
+        let left = bucket
+            .last_refill
+            .duration_since(start - Duration::from_millis(1400));
+        assert_eq!(bucket.permits, 1);
+        assert!((left.as_secs_f32() - 1.0).abs() < 0.01, "{left:?}");
     }
 }
